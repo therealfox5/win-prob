@@ -131,7 +131,7 @@ body.split .single{display:none!important}
     <select id="sBook"><option value="fanduel">FanDuel</option><option value="draftkings">DraftKings</option><option value="betmgm">BetMGM</option><option value="caesars">Caesars</option><option value="espnbet">ESPN BET</option></select></label>
   <label>Live odds refresh
     <select id="sMin"><option value="240">Every 4 min</option><option value="480">Every 8 min</option><option value="900">Every 15 min</option></select>
-    <small>Each refresh uses 2 credits. The free plan has 500 a month, shared with your Ally.</small></label>
+    <small>Each refresh uses 2 credits. The free plan has 500 a month, shared with your Ally. <span id="sCred"></span></small></label>
   <div class="row"><button type="button" class="ib" id="sCancel">Cancel</button><button class="ib go">Save</button></div>
 </form></div>
 
@@ -284,7 +284,20 @@ function cycle(step){
 }
 
 // ---------------------------------------------------------------- odds
-const oddsCache={}; let forceOdds=false;
+// odds are saved on the phone, so reopening the app reuses them until the timer runs out (no extra credits)
+const oddsCache=store.get("odds",{}); let forceOdds=false;
+function saveOdds(){
+  // keep only what the app needs: team names + your book (and one fallback), so storage stays small
+  const slim={};
+  for(const [lg,c] of Object.entries(oddsCache)){
+    slim[lg]={t:c.t, evs:(c.evs||[]).map(ev=>{
+      const bks=ev.bookmakers||[], mine=bks.find(b=>b.key===S.book);
+      return {home_team:ev.home_team, away_team:ev.away_team,
+        bookmakers:[mine||bks[0]].filter(Boolean).map(b=>({key:b.key,title:b.title,markets:b.markets}))};
+    })};
+  }
+  store.set("odds",slim);
+}
 const has=(full,t)=>{full=(full||"").toLowerCase(); return t.names.some(([n,w])=>w>=2&&full.includes(n.toLowerCase())) || (t.name&&full.includes(t.name.toLowerCase()));};
 function matchOdds(evs, g){
   for(const ev of evs||[]){
@@ -309,8 +322,9 @@ async function leagueOdds(league){
       const r=await fetch(`https://api.the-odds-api.com/v4/sports/${sk}/odds?regions=us&markets=spreads,totals&oddsFormat=american&apiKey=${encodeURIComponent(S.key)}`);
       state.credits=r.headers.get("x-requests-remaining"); state.oddsErr = r.ok ? "" : (r.status===401?"Odds key not valid":"Odds unavailable");
       c.evs = r.ok ? await r.json() : [];
+      if(state.credits!=null) store.set("credits",state.credits);
     }catch(e){ state.oddsErr="Odds unavailable"; }
-    c.t=now; oddsCache[league]=c;
+    c.t=now; oddsCache[league]=c; saveOdds();
   }
   return {evs:c.evs, next:c.t+ms};
 }
@@ -527,13 +541,13 @@ $("odds").onclick=()=>{ if(!S.key){ openSheet(); return; } forceOdds=true; $("ti
 let sx=null; const box=$("chartBox");
 box.addEventListener("touchstart",e=>{sx=e.touches[0].clientX},{passive:true});
 box.addEventListener("touchend",e=>{ if(sx==null) return; const dx=e.changedTouches[0].clientX-sx; sx=null; if(Math.abs(dx)>60) cycle(dx<0?1:-1); },{passive:true});
-function openSheet(){ $("sKey").value=S.key; $("sBook").value=S.book; $("sMin").value=String(S.secs); $("sheet").classList.add("on"); }
+function openSheet(){ const cr=state.credits??store.get("credits",null); $("sCred").textContent=cr!=null?`Credits left: ${cr}.`:""; $("sKey").value=S.key; $("sBook").value=S.book; $("sMin").value=String(S.secs); $("sheet").classList.add("on"); }
 $("gear").onclick=openSheet;
 $("sCancel").onclick=()=>$("sheet").classList.remove("on");
 $("setForm").addEventListener("submit",e=>{ e.preventDefault();
   S.key=$("sKey").value.trim(); S.book=$("sBook").value; S.secs=+$("sMin").value;
   store.set("key",S.key); store.set("book",S.book); store.set("secs",S.secs);
-  for(const k in oddsCache) delete oddsCache[k];
+  for(const k in oddsCache) delete oddsCache[k]; saveOdds();
   $("sheet").classList.remove("on"); refresh(false); });
 
 // keep the screen awake while it's open
