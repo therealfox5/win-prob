@@ -445,6 +445,7 @@ async function refresh(fetchBoards=true){
         const sum=await fetch(`${BASE}${r.active.path}/summary?event=${r.active.id}`).then(x=>x.json());
         const wp=sum.winprobability||[];
         if(wp.length){ r.active.prob=+wp[wp.length-1].homeWinPercentage; r.active.prev=wp.length>1?+wp[wp.length-2].homeWinPercentage:null; }
+        r.active.pick=parsePick(sum);
         state.series=buildSeries(sum,r.active);
       }catch(e){ state.series={pts:[],labels:[]}; }
       const o=await liveOdds(r.active); state.odds=o.odds; state.oddsNext=o.next; state.oddsEv=o.ev;
@@ -483,10 +484,11 @@ async function loadSplit(pool, now){
       const sum=await fetch(`${BASE}${g.path}/summary?event=${g.id}`).then(x=>x.json());
       const wp=sum.winprobability||[];
       if(wp.length){ g.prob=+wp[wp.length-1].homeWinPercentage; g.prev=wp.length>1?+wp[wp.length-2].homeWinPercentage:null; }
+      g.pick=parsePick(sum);
       series=buildSeries(sum,g);
     }catch(e){}
     const o=odds[g.league]||{evs:[],next:null};
-    return {g, series, odds:matchOdds(o.evs,g), next:o.next, ev:o.ev, why:prio(g,now)[1]};
+    return {g, series, odds:effOdds(g,matchOdds(o.evs,g)), next:o.next, ev:o.ev, why:prio(g,now)[1]};
   }));
 }
 function logo(t){ return t.logo ? `<img src="${esc(t.logo)}" alt="">` : `<span class="badge" style="background:${esc(t.color)}">${esc(t.abbr)}</span>`; }
@@ -501,7 +503,7 @@ function renderSplit(){
     const g=c.g, p=g.prob, o=c.odds;
     let line;
     if(o&&(o.spread||o.total!=null)) line=`<span class="d live"></span><span class="led">${esc(o.spread?o.spread[0]+" "+pt(o.spread[1]):"")}</span>`+
-      `<span class="led tot">${o.total!=null?"O/U "+esc(o.total):""}</span><span class="tm${c.ev?" ev":""}" data-next="${c.next||""}"></span>`;
+      `<span class="led tot">${o.total!=null?"O/U "+esc(o.total):""}</span><span class="tm${c.ev?" ev":""}" data-next="${o.src==="api"?(c.next||""):""}"></span>`;
     else if(g.openLine||g.openTotal!=null) line=`<span class="d"></span><span class="led">${esc(/^(EVEN|OFF)$/i.test(g.openLine)?"":g.openLine)}</span>`+
       `<span class="led tot">${g.openTotal!=null?"O/U "+esc(g.openTotal):""}</span>`;
     else line=`<span class="msg">${!S.key?"Tap ⚙︎ to add your odds key":"No line right now"}</span>`;
@@ -572,7 +574,7 @@ function render(){
   setOdds(g); drawChart(); tick(); renderMove(g); renderBets(g);
 }
 function setOdds(g){
-  const o=state.odds, dot=$("dot"), sp=$("ospread"), to=$("ototal"), msg=$("omsg");
+  const o=g?effOdds(g,state.odds):null, dot=$("dot"), sp=$("ospread"), to=$("ototal"), msg=$("omsg");
   sp.textContent=to.textContent=msg.textContent=""; dot.className="";
   if(!g){ msg.textContent=""; return; }
   if(o&&(o.spread||o.total!=null)){
@@ -595,12 +597,29 @@ function fitLED(){
 }
 function tick(){
   const t=$("timer"); if(!t) return;
-  if(!state.odds||!state.oddsNext){ t.textContent=""; return; }
+  if(!state.odds||!state.oddsNext||!(state.odds.spread||state.odds.total!=null)){ t.textContent=""; return; }
   const left=Math.max(0,Math.round((state.oddsNext-Date.now())/1000));
   t.textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`;
   t.classList.toggle("soon",left<=30&&!state.oddsEv); t.classList.toggle("ev",!!state.oddsEv);
   if(left===0&&!tick.kick){ tick.kick=true; refresh(false); } else if(left>0) tick.kick=false;
 }
+// ---------- ESPN pick center: DraftKings opening / closing / live lines, free with the game data
+function parsePick(sum){
+  const pc=(sum.pickcenter||[])[0]; if(!pc) return null;
+  const n=v=>{ if(v==null||v==="") return null; const x=parseFloat(String(v).replace(/^[ou]/i,"")); return isFinite(x)?x:null; };
+  const ps=pc.pointSpread||{}, tt=pc.total||{};
+  return {book:(pc.provider||{}).name||"ESPN", openH:n(ps.home?.open?.line), closeH:n(ps.home?.close?.line), liveH:n(ps.home?.live?.line),
+    openT:n(tt.over?.open?.line), closeT:n(tt.over?.close?.line), liveT:n(tt.over?.live?.line)};
+}
+function effOdds(g, api){
+  // your sportsbook via The Odds API when it has a line; otherwise DraftKings' live line from ESPN (no credits)
+  if(api && (api.spread || api.total!=null)) return Object.assign({src:"api"}, api);
+  const pk=g&&g.pick; if(!pk || g.state!=="in" || (pk.liveH==null && pk.liveT==null)) return null;
+  const sp = pk.liveH==null ? null : (pk.liveH<=0 ? [g.home.abbr, pk.liveH] : [g.away.abbr, -pk.liveH]);
+  return {src:"espn", book:pk.book+" (ESPN)", spread:sp, total:pk.liveT};
+}
+const favText=(h,g)=> h==null ? "—" : h===0 ? "PK" : h<0 ? `${g.home.abbr} ${h}` : `${g.away.abbr} ${-h}`;
+
 // ---------- line movement vs the opener
 function homeSpread(text, g){
   // "BUF -3.5" -> spread from the home team's side; "EVEN"/"PK" -> 0
@@ -609,15 +628,15 @@ function homeSpread(text, g){
   const n=+m[2]; return m[1]===g.home.abbr ? n : m[1]===g.away.abbr ? -n : null;
 }
 function renderMove(g){
-  const el=$("move"), o=state.odds;
-  const oh=homeSpread(g.openLine,g), parts=[];
-  if(!o || (!o.spread && o.total==null)){ el.textContent = (g.openLine||g.openTotal!=null) ? "ESPN pregame line (no live line yet)" : ""; return; }
-  let txt=`Opened ${g.openLine||"—"}${g.openTotal!=null?" · "+g.openTotal:""}`;
+  const el=$("move"), o=effOdds(g,state.odds), pk=g.pick||{};
+  const oh = pk.openH!=null ? pk.openH : homeSpread(g.openLine,g), ot = pk.openT!=null ? pk.openT : g.openTotal, parts=[];
+  if(!o || (!o.spread && o.total==null)){ el.textContent = (g.openLine||g.openTotal!=null) ? "Pregame line (no live line yet)" : ""; return; }
+  let txt=`${o.src==="espn"?o.book+" live · ":""}Opened ${favText(oh,g)}${ot!=null?" · "+ot:""}`;
   if(o.spread && oh!=null){
     const lh = o.spread[0]===g.home.abbr ? +o.spread[1] : -o.spread[1], d=lh-oh;
     if(Math.abs(d)>=0.5) parts.push(`<b>▲${Math.abs(d)} ${esc(d<0?g.home.abbr:g.away.abbr)}</b>`);
   }
-  if(o.total!=null && g.openTotal!=null){ const d=+o.total-(+g.openTotal); if(Math.abs(d)>=0.5) parts.push(`<b>total ${d>0?"+":""}${d}</b>`); }
+  if(o.total!=null && ot!=null){ const d=+o.total-(+ot); if(Math.abs(d)>=0.5) parts.push(`<b>total ${d>0?"+":""}${d}</b>`); }
   el.innerHTML = esc(txt) + (parts.length ? " · moved " + parts.join(", ") : " · no move");
 }
 
@@ -647,7 +666,7 @@ function betEval(b, g, lo){
   const homeM=g.home.score-g.away.score, isHome=b.team===g.home.abbr, f=fracLeft(g), college=g.league==="NCAAF";
   const sd0=(college?16:13.5)*Math.sqrt(f), sd=g.state==="in"?Math.max(sd0,0.6):sd0;
   let meanH=homeM;
-  if(g.state==="pre"){ const oh=homeSpread(g.openLine,g); meanH = oh!=null ? -oh : 0; }
+  if(g.state==="pre"){ const oh=(g.pick&&g.pick.closeH!=null)?g.pick.closeH:homeSpread(g.openLine,g); meanH = oh!=null ? -oh : 0; }
   else if(g.state==="in" && g.prob!=null && sd>0.6 && g.prob>0.05 && g.prob<0.95){
     // win probability adds what the score alone misses (who has the ball, field position); kept modest
     const r=Math.min(0.75*sd,Math.max(-0.75*sd, sd*PhiInv(g.prob)-homeM)); meanH=homeM+r;
@@ -679,7 +698,7 @@ function betEval(b, g, lo){
 }
 function renderBets(g){
   const el=$("bets"), mine=betsFor(g);
-  el.innerHTML = mine.map(b=>{ const r=betEval(b,g,state.odds);
+  el.innerHTML = mine.map(b=>{ const r=betEval(b,g,effOdds(g,state.odds));
     return `<div class="bt"><span class="bl">${esc(r.label)}</span><span class="bs ${r.cls}">${esc(r.status)}</span>`+
       `<span class="bp ${r.cls}">${r.pct==null?"":r.pct+"% to cash"}</span></div>`; }).join("")
     + (mine.length ? "" : `<div class="bt add">+ Add a bet on this game</div>`);
@@ -706,7 +725,7 @@ function fillPick(){
 function prefillLine(){
   // start from the current line so most bets are one tap: live line if there is one, else ESPN's pregame line
   const g=state.games.find(x=>x.id===$("bGame").value), type=$("bType").value, pick=$("bPick").value; if(!g) return;
-  const lo = state.active&&state.active.id===g.id ? state.odds : (state.cards||[]).find(c=>c.g.id===g.id)?.odds;
+  const lo = state.active&&state.active.id===g.id ? effOdds(g,state.odds) : (state.cards||[]).find(c=>c.g.id===g.id)?.odds;
   if(type==="total"){ const t=lo&&lo.total!=null?lo.total:g.openTotal; $("bLine").value = t!=null?t:""; $("bLine").placeholder="47.5"; return; }
   let h = lo&&lo.spread ? (lo.spread[0]===g.home.abbr?+lo.spread[1]:-lo.spread[1]) : homeSpread(g.openLine,g);
   if(type==="spread"){ $("bLine").value = h==null ? "" : (pick===g.home.abbr ? h : -h); $("bLine").placeholder="-3.5"; }
