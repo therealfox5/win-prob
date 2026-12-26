@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live Win Prob</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Win Prob">
+<meta name="theme-color" content="#0B0D10">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+@font-face{font-family:LED14;src:url(fonts/DSEG14Classic-Bold.ttf) format("truetype");font-display:block}
+@font-face{font-family:LED7;src:url(fonts/DSEG7Classic-Bold.ttf) format("truetype");font-display:block}
+:root{--bg:#0B0D10;--panel:#15191E;--ink:#F2F4F7;--dim:#8A94A3;--grid:#3A3F47;--neon:#39FF14;--neon-d:#1E7A17;--glow:#0F4A0C;--red:#FF5A5F;--yel:#F5C542;--blue:#4DA3FF}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+  font:16px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{height:100dvh;display:flex;flex-direction:column;gap:clamp(6px,1.4vh,12px);
+  padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#top{display:flex;align-items:center;gap:10px}
+#status{flex:1;font-weight:700;font-size:clamp(12px,3.4vw,15px);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{background:var(--panel);border:1px solid #232A33;color:var(--ink);border-radius:12px;min-width:44px;height:44px;
+  font:700 15px/1 inherit;display:grid;place-items:center;padding:0 12px;cursor:pointer}
+.ib:active{transform:scale(.96)}
+</style>
+<div id="top"><div id="status">Loading games…</div><button class="ib" id="gear" aria-label="Settings">⚙︎</button></div>
+
+<style>
+.team{display:flex;align-items:center;gap:12px}
+.team img,.team .badge{width:clamp(40px,12vw,64px);height:clamp(40px,12vw,64px);object-fit:contain;flex:none}
+.badge{border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+.abbr{font-weight:800;font-size:clamp(20px,6vw,30px);color:var(--dim)}
+.tick{width:22px;height:4px;border-radius:2px}
+.pct{margin-left:auto;font-weight:800;font-size:clamp(40px,13vw,72px);letter-spacing:-1px;font-variant-numeric:tabular-nums}
+#timer{font-family:LED7,monospace;font-size:clamp(18px,5.5vw,28px);color:var(--neon-d);margin-left:auto;margin-right:6px}
+#timer.soon{color:var(--yel)}
+</style>
+<style>
+#grid{flex:1;display:none;grid-template-columns:minmax(0,1fr);gap:8px;min-height:0}
+@media (orientation:landscape){#grid.n4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+body.split #grid{display:grid}
+body.split .single{display:none!important}
+.card{background:var(--panel);border:1px solid #232A33;border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;min-height:0;cursor:pointer}
+.ch{display:flex;align-items:center;gap:7px}
+.ch img,.ch .badge{width:28px;height:28px;object-fit:contain;flex:none}
+.ch .badge{font-size:9px}
+.ch .ab{font-weight:800;font-size:15px;color:var(--dim)}
+.ch .pc{font-weight:800;font-size:clamp(20px,6vw,30px);font-variant-numeric:tabular-nums}
+.ch .mid{flex:1;text-align:center;font-size:12px;font-weight:700;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch .mid.hot{color:var(--neon)}
+.cc{flex:1;position:relative;min-height:36px}
+.cc canvas{position:absolute;inset:0;width:100%;height:100%}
+.co{display:flex;align-items:center;gap:8px;background:#050805;border:1px solid #12301A;border-radius:8px;padding:3px 8px;min-height:30px}
+.co .led{font-size:clamp(14px,4.4vw,20px)}
+.co .tot{margin-left:auto}
+.co .tm{font-family:LED7,monospace;font-size:13px;color:var(--neon-d)}
+.co .tm.soon{color:var(--yel)}
+.co .msg{color:var(--dim);font-size:12px}
+.co .d{width:7px;height:7px;border-radius:50%;background:#3A4350;flex:none}
+.co .d.live{background:var(--red)}
+</style>
+<div id="grid"></div>
+<div class="team single" id="awayRow"></div>
+
+<style>
+#chartBox{flex:1;position:relative;min-height:120px}
+#chart{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<div id="chartBox" class="single"><canvas id="chart"></canvas></div>
+
+<div class="team single" id="homeRow"></div>
+
+<style>
+#odds{height:clamp(52px,9vh,72px);border-radius:12px;background:#050805;border:1px solid #12301A;display:flex;align-items:center;
+  padding:0 16px;gap:14px;cursor:pointer}
+#dot{width:10px;height:10px;border-radius:50%;background:#3A4350;flex:none}
+#dot.live{background:var(--red)}
+.led{font-family:LED14,monospace;color:var(--neon);font-size:clamp(20px,6.4vw,34px);white-space:nowrap;
+  text-shadow:0 0 1px var(--neon),0 0 8px var(--glow),0 0 2px var(--glow)}
+#ototal{margin-left:auto}
+#omsg{color:var(--dim);font-size:15px}
+#last{color:var(--dim);font-size:clamp(14px,4vw,17px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#last b{color:var(--neon)}
+</style>
+<style>
+#move{color:var(--dim);font-size:clamp(12px,3.4vw,14px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-4px}
+#move b{color:var(--ink);font-weight:700}
+#bets{display:grid;gap:4px}
+.bt{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid #232A33;border-radius:10px;padding:6px 10px;font-size:clamp(14px,4vw,16px);cursor:pointer}
+.bt .bl{font-weight:800}
+.bt .bs{font-weight:800;font-size:.85em}
+.bt .bp{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
+.bt.add{color:var(--dim);font-weight:700;justify-content:center;border-style:dashed}
+.ok{color:var(--neon)} .no{color:var(--red)} .push{color:var(--yel)}
+#timer.ev{color:var(--blue)}
+.co .tm.ev{color:var(--blue)}
+.cb{display:flex;gap:8px;font-size:12px;font-weight:700;color:var(--dim)}
+.cb .bp{margin-left:auto}
+#slate{flex:1;overflow-y:auto;display:none;-webkit-overflow-scrolling:touch}
+body.slate #slate{display:block}
+body.slate .single,body.slate #grid{display:none!important}
+#slate h3{margin:14px 0 6px;font-size:13px;color:var(--dim);font-weight:800;letter-spacing:.02em}
+#slate h3:first-child{margin-top:2px}
+.sg{display:flex;align-items:center;gap:8px;padding:9px 10px;background:var(--panel);border:1px solid #232A33;border-radius:12px;margin-bottom:6px}
+.sg img,.sg .badge{width:26px;height:26px;object-fit:contain;flex:none}
+.sg .badge{font-size:9px}
+.sg .tm2{width:62px;flex:none;font-weight:800;font-size:13px}
+.sg .tm2 small{display:block;color:var(--dim);font-weight:600;font-size:11px}
+.sg .ab{font-weight:800;font-size:15px}
+.sg .at{color:var(--dim);font-size:12px}
+.sg .ln{margin-left:auto;text-align:right;font-family:LED14,monospace;color:var(--neon);font-size:13px;text-shadow:0 0 6px var(--glow)}
+.sg .ln small{display:block;font-family:inherit;color:var(--dim);font-size:11px;text-shadow:none;font-family:-apple-system,Segoe UI,sans-serif}
+</style>
+<div id="odds" class="single" role="button" aria-label="Refresh live odds"><span id="dot"></span><span class="led" id="ospread"></span><span class="led" id="ototal"></span><span id="omsg"></span></div>
+<div id="move" class="single"></div>
+<div id="bets" class="single"></div>
+<div id="last" class="single"></div>
+<div id="slate"></div>
+
+<style>
+#ctl{display:flex;gap:8px}
+#ctl .ib{flex:1;padding:0 6px}
+#ctl .ib:disabled{opacity:.35}
+#splitBtn.on{color:var(--neon);border-color:#1E7A17}
+#modeBtn.locked{color:var(--yel);border-color:#5a4a14}
+#pipBtn{flex:none}
+</style>
+<div id="ctl">
+  <button class="ib" id="prev" aria-label="Previous game">◀</button>
+  <button class="ib" id="modeBtn">AUTO</button>
+  <button class="ib" id="sportBtn">ALL</button>
+  <button class="ib" id="next" aria-label="Next game">▶</button>
+  <button class="ib" id="splitBtn" aria-label="Split screen">×1</button>
+  <button class="ib" id="pipBtn" title="Float over other apps (beta)">⧉</button>
+</div>
+
+<style>
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;z-index:9}
+#sheet.on{display:flex}
+#sheet form{width:100%;background:var(--panel);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px}
+#sheet h2{margin:0;font-size:22px}
+#sheet label{display:grid;gap:6px;font-weight:700;font-size:14px;color:var(--dim)}
+#sheet input,#sheet select{font:16px inherit;background:#0B0D10;color:var(--ink);border:1px solid #2A313A;border-radius:10px;padding:12px;width:100%}
+#sheet .row{display:flex;gap:10px}
+#sheet .row .ib{flex:1}
+#sheet small{color:var(--dim);font-weight:400}
+.go{background:var(--neon)!important;color:#061006!important;border:0!important}
+</style>
+<div id="sheet"><form id="setForm">
+  <h2>Settings</h2>
+  <label>Odds API key <input id="sKey" autocomplete="off" spellcheck="false" placeholder="from the-odds-api.com"></label>
+  <label>Sportsbook
+    <select id="sBook"><option value="fanduel">FanDuel</option><option value="draftkings">DraftKings</option><option value="betmgm">BetMGM</option><option value="caesars">Caesars</option><option value="espnbet">ESPN BET</option></select></label>
+  <button type="button" class="ib" id="openBets">My bets</button>
+  <label>Live odds refresh
+    <select id="sMin"><option value="240">Every 4 min</option><option value="480">Every 8 min</option><option value="900">Every 15 min</option></select>
+    <small>Each refresh uses 2 credits. It also refreshes about 45 seconds after a score, a turnover or a new quarter, when lines move most (at most 10 extra a game-hour). The free plan has 500 a month, shared with your Ally. <span id="sCred"></span></small></label>
+  <div class="row"><button type="button" class="ib" id="sCancel">Cancel</button><button class="ib go">Save</button></div>
+</form></div>
+
+<div id="betSheet" class="sheetwrap"><form id="betForm">
+  <h2>My bets</h2>
+  <div id="betList"></div>
+  <label>Game <select id="bGame"></select></label>
+  <div class="row">
+    <label style="flex:1">Bet <select id="bType"><option value="spread">Spread</option><option value="total">Total</option><option value="ml">Moneyline</option></select></label>
+    <label style="flex:1">Pick <select id="bPick"></select></label>
+    <label style="flex:1" id="bLineWrap">Line <input id="bLine" inputmode="decimal" placeholder="-3.5"></label>
+  </div>
+  <div class="row"><button type="button" class="ib" id="bClose">Done</button><button class="ib go">Add bet</button></div>
+</form></div>
+<style>
+.sheetwrap{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;z-index:9}
+.sheetwrap.on{display:flex}
+.sheetwrap form{width:100%;max-height:92dvh;overflow-y:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px}
+.sheetwrap h2{margin:0;font-size:22px}
+.sheetwrap label{display:grid;gap:6px;font-weight:700;font-size:14px;color:var(--dim)}
+.sheetwrap input,.sheetwrap select{font:16px inherit;background:#0B0D10;color:var(--ink);border:1px solid #2A313A;border-radius:10px;padding:12px;width:100%}
+.sheetwrap .row{display:flex;gap:10px}
+.sheetwrap .row .ib{flex:1}
+.bli{display:flex;align-items:center;gap:10px;background:#0B0D10;border:1px solid #2A313A;border-radius:10px;padding:8px 10px;font-weight:700}
+.bli small{color:var(--dim);font-weight:600}
+.bli button{margin-left:auto;background:none;border:0;color:var(--red);font-size:20px;min-width:44px;min-height:36px;cursor:pointer}
+#betList{display:grid;gap:6px}
+#betList:empty::before{content:"No bets yet. Add one below.";color:var(--dim);font-size:14px}
+</style>
+<video id="pipVid" muted playsinline style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none"></video>
+
+<script>
+{
+// ---------------------------------------------------------------- config
+const BASE = "https://site.api.espn.com/apis/site/v2/sports/";
+const LEAGUES = [["NFL","football/nfl"],["NCAAF","football/college-football"]];   // football only
+const ODDS_SPORTS = {NFL:"americanfootball_nfl",NCAAF:"americanfootball_ncaaf",NBA:"basketball_nba",NCAAM:"basketball_ncaab",
+  NHL:"icehockey_nhl",MLB:"baseball_mlb",EPL:"soccer_epl"};
+const PERIODS = {NFL:[900,4,["1st","2nd","3rd","4th"]],NCAAF:[900,4,["1st","2nd","3rd","4th"]],NBA:[720,4,["1st","2nd","3rd","4th"]],
+  NCAAM:[1200,2,["1st","2nd"]],NHL:[1200,3,["1st","2nd","3rd"]]};
+const CLOSE = {football:8,basketball:6,hockey:1,baseball:2,soccer:1};
+const LOCK_MS = 90000, POLL_MS = 10000;
+
+const store = {get(k,d){try{const v=localStorage.getItem("wp_"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem("wp_"+k,JSON.stringify(v))}catch(e){}}};
+const S = {key:store.get("key",""), book:store.get("book","fanduel"), secs:store.get("secs",480), filter:store.get("filter","All"), split:store.get("split",1)};
+if(!["All","NFL","NCAAF"].includes(S.filter)) S.filter="All";
+// NFL comes first: while any NFL game is live, college games stay out (unless the filter is set to NCAAF)
+function poolOf(games){
+  if(S.filter!=="All") return games.filter(g=>g.league===S.filter);
+  return games.some(g=>g.league==="NFL"&&g.state==="in") ? games.filter(g=>g.league==="NFL") : games;
+}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// ---------------------------------------------------------------- parsing
+const clockSecs = t => { const m = String(t||"").split(":"); return m.length===2 ? (+m[0])*60 + (+m[1]||0) : 900; };
+function ytg(text, poss){
+  if(!text) return null;
+  let m = text.match(/\bat\s+([A-Z]{2,4})\s+(\d{1,2})\b/);
+  if(m){ const n=+m[2]; return poss && m[1]===poss ? 100-n : n; }
+  return /\bat\s+(the\s+)?50\b/.test(text) ? 50 : null;
+}
+function team(c){
+  const t=c.team||{}; const names=[];
+  for(const [k,w] of [["displayName",3],["name",2],["shortDisplayName",2],["location",1]]){
+    const v=(t[k]||"").trim(); if(v.length>=3 && !names.some(n=>n[0].toLowerCase()===v.toLowerCase())) names.push([v,w]);
+  }
+  return {id:String(t.id||""),abbr:t.abbreviation||"?",name:t.shortDisplayName||t.name||t.abbreviation||"?",names,
+    score:parseInt(c.score||0)||0,color:"#"+String(t.color||"666666").replace("#",""),
+    logo:t.logo||((t.logos||[])[0]||{}).href||""};
+}
+function parseBoard(data, [key,path]){
+  const sport = path.split("/")[0], out=[];
+  for(const ev of data.events||[]){
+    try{
+      const comp=ev.competitions[0], st=comp.status||ev.status||{}, ty=st.type||{};
+      let home,away; for(const c of comp.competitors||[]) (c.homeAway==="home") ? home=team(c) : away=team(c);
+      if(!home||!away) continue;
+      const sit=comp.situation||{}, pid=String(sit.possession||"");
+      const poss = pid && pid===home.id ? home.abbr : pid && pid===away.id ? away.abbr : null;
+      let down="", y=null;
+      if(sport==="football"){ down=sit.downDistanceText||sit.shortDownDistanceText||""; y=ytg(down,poss); if(y==null&&sit.isRedZone) y=15; }
+      const o=(comp.odds||[])[0]||{}, last=sit.lastPlay||{};
+      out.push({id:String(ev.id),league:key,path,sport,date:ev.date||"",state:ty.state||"pre",detail:ty.shortDetail||"",
+        period:+st.period||0,clockSecs:clockSecs(st.displayClock),home,away,poss,down,ytg:y,
+        prob:(last.probability||{}).homeWinPercentage ?? null,lastPlay:last.text||"",
+        openLine:o.details||"",openTotal:o.overUnder ?? null,
+        tv:((comp.broadcasts||[])[0]||{}).names?.[0] || (((comp.geoBroadcasts||[])[0]||{}).media||{}).shortName || ""});
+    }catch(e){}
+  }
+  return out;
+}
+function buildSeries(sum, g){
+  const wp=sum.winprobability||[]; if(!wp.length) return {pts:[],labels:[]};
+  const spec=PERIODS[g.league];
+  if(spec){
+    const [plen,nper,labels]=spec, tot=Math.max(nper,g.period||1), total=plen*tot, when={};
+    const plays=[]; const dr=sum.drives||{};
+    for(const d of [...(dr.previous||[]), ...(dr.current?[dr.current]:[])]) for(const p of d.plays||[]) plays.push(p);
+    for(const p of sum.plays||[]) plays.push(p);
+    for(const p of plays){
+      const per=+((p.period||{}).number||0), ck=p.clock||{};
+      const secs = ck.value!=null ? +ck.value : clockSecs(ck.displayValue);
+      if(per) when[String(p.id)] = Math.min(1, ((per-1)*plen + (plen-secs))/total);
+    }
+    let lx=0; const pts=[];
+    for(const e of wp){ let x=when[String(e.playId)] ?? lx; x=Math.max(x,lx); lx=x; if(e.homeWinPercentage!=null) pts.push([x,+e.homeWinPercentage]); }
+    if(new Set(pts.map(p=>p[0])).size>2){
+      const ot=[]; for(let i=1;i<=tot-nper;i++) ot.push(i>1?"OT"+i:"OT");
+      return {pts,labels:[...labels,...ot]};
+    }
+  }
+  const frac = g.sport==="baseball" ? Math.min(1,Math.max(1,g.period)/9) : 1, n=wp.length;
+  return {pts:wp.filter(e=>e.homeWinPercentage!=null).map((e,i)=>[frac*i/Math.max(1,n-1),+e.homeWinPercentage]),
+    labels: g.sport==="baseball" ? ["1","2","3","4","5","6","7","8","9"] : []};
+}
+
+// ---------------------------------------------------------------- game picking
+const D = {prev:{}, scored:{}, cur:null, since:0, lock:null, lockUntil:0};
+function late(g){
+  const p=g.period,c=g.clockSecs;
+  switch(g.sport){
+    case "football": return p>=4&&c<=300;
+    case "basketball": { const l=g.league==="NCAAM"?2:4; return p>l||(p===l&&c<=300); }
+    case "hockey": return p>3||(p===3&&c<=300);
+    case "baseball": return p>=8;
+    case "soccer": return p>=2;
+  } return false;
+}
+function prio(g, now){
+  if(!g||g.state!=="in") return [-1,""];
+  const age=now-(D.scored[g.id]??-1e12);
+  if(g.sport!=="basketball" && age<75000) return [1000+(75000-age)/1000,"Just scored"];
+  let p=10, why="";
+  if(g.sport==="football"){
+    if(g.ytg!=null&&g.ytg<=20){p=500+(20-g.ytg)*10;why="Red zone";}
+    else if(g.ytg!=null&&g.ytg<=30){p=300+(30-g.ytg)*5;why="Driving";}
+    else if(g.period===2&&g.clockSecs<=120){p=150;why="2-min drill";}
+  }
+  const diff=Math.abs(g.home.score-g.away.score);
+  if(late(g)&&diff<=(CLOSE[g.sport]??3)&&p<250){p=250-diff;why="Close & late";}
+  return [p,why];
+}
+function pick(games, pool, now){
+  for(const g of games){
+    const t=g.home.score+g.away.score, pv=D.prev[g.id];
+    if(pv!=null&&t>pv&&g.state==="in") D.scored[g.id]=now;
+    D.prev[g.id]=t;
+  }
+  const all=Object.fromEntries(games.map(g=>[g.id,g]));
+  const live=pool.filter(g=>g.state==="in");
+  const ranked=[...live].sort((a,b)=>prio(b,now)[0]-prio(a,now)[0]);
+  let mode="auto";
+  if(D.lock && now<D.lockUntil && all[D.lock]){ set(D.lock,now); mode="locked"; }
+  else{
+    D.lock=null;
+    if(ranked.length){
+      const best=ranked[0], bp=prio(best,now)[0], cur=live.find(g=>g.id===D.cur);
+      if(!cur) set(best.id,now);
+      else if(best.id!==cur.id){
+        const cp=prio(cur,now)[0];
+        if(bp>=1000&&bp>cp) set(best.id,now);
+        else if(cp>=300||now-D.since<25000){}
+        else if(bp>cp) set(best.id,now);
+      }
+    } else D.cur=null;
+  }
+  const active = mode==="locked" ? all[D.cur] : live.find(g=>g.id===D.cur);
+  return {active, mode, live, why: active?prio(active,now)[1]:""};
+  function set(id,n){ if(id!==D.cur){D.cur=id;D.since=n;} }
+}
+function cycle(step){
+  const order=LEAGUES.map(l=>l[0]);
+  const live=poolOf(state.games).filter(g=>g.state==="in")
+    .sort((a,b)=>order.indexOf(a.league)-order.indexOf(b.league)||a.date.localeCompare(b.date));
+  if(!live.length) return;
+  const i=live.findIndex(g=>g.id===D.cur);
+  D.lock=live[(i+step+live.length)%live.length].id; D.lockUntil=Date.now()+LOCK_MS; D.cur=D.lock; D.since=Date.now();
+  refresh(false);
+}
+
+// ---------------------------------------------------------------- odds
+// odds are saved on the phone, so reopening the app reuses them until the timer runs out (no extra credits)
+const oddsCache=store.get("odds",{}); let forceOdds=false;
+function saveOdds(){
+  // keep only what the app needs: team names + your book (and one fallback), so storage stays small
+  const slim={};
+  for(const [lg,c] of Object.entries(oddsCache)){
+    slim[lg]={t:c.t, evs:(c.evs||[]).map(ev=>{
+      const bks=ev.bookmakers||[], mine=bks.find(b=>b.key===S.book);
+      return {home_team:ev.home_team, away_team:ev.away_team,
+        bookmakers:[mine||bks[0]].filter(Boolean).map(b=>({key:b.key,title:b.title,markets:b.markets}))};
+    })};
+  }
+  store.set("odds",slim);
+}
+const has=(full,t)=>{full=(full||"").toLowerCase(); return t.names.some(([n,w])=>w>=2&&full.includes(n.toLowerCase())) || (t.name&&full.includes(t.name.toLowerCase()));};
+function matchOdds(evs, g){
+  for(const ev of evs||[]){
+    if(!(has(ev.home_team,g.home)&&has(ev.away_team,g.away))) continue;
+    const bks=ev.bookmakers||[]; if(!bks.length) return null;
+    const bk=bks.find(b=>b.key===S.book)||bks[0], out={book:bk.title||bk.key};
+    for(const m of bk.markets||[]){
+      if(m.key==="spreads"){ const f=[...(m.outcomes||[])].sort((a,b)=>(a.point??0)-(b.point??0))[0];
+        if(f) out.spread=[has(f.name,g.home)?g.home.abbr:g.away.abbr, f.point]; }
+      if(m.key==="totals"){ const o=(m.outcomes||[]).find(x=>x.name==="Over"); if(o) out.total=o.point; }
+    }
+    return out;
+  }
+  return null;
+}
+// smart refresh: ~45s after a score, turnover or new quarter (books pause the line, then reopen it),
+// at most 10 extra pulls a game-hour, and no timed pulls while every shown game is at halftime
+const evState={}, eventDue={}, evLog=store.get("evlog",{});
+function detectEvents(games, ids){
+  const now=Date.now();
+  for(const g of games){
+    if(g.state!=="in" || !ids.includes(g.id)) continue;
+    const cur={t:g.home.score+g.away.score, per:g.period, text:g.lastPlay||""}, pv=evState[g.id];
+    if(pv){
+      const scored=cur.t!==pv.t, quarter=cur.per>pv.per,
+        turnover=cur.text!==pv.text && /intercept|fumble|turnover on downs|safety|blocked/i.test(cur.text);
+      if((scored||quarter||turnover) && !/half/i.test(g.detail) && !eventDue[g.league]) eventDue[g.league]=now+45000;
+    }
+    evState[g.id]=cur;
+  }
+}
+async function leagueOdds(league, shownGames=[]){
+  // one call per league covers every game in it (2 credits)
+  const sk=ODDS_SPORTS[league]; if(!S.key||!sk) return {evs:[],next:null};
+  const now=Date.now(), c=oddsCache[league]||{t:0,evs:[]}, ms=Math.max(30,S.secs)*1000;
+  const mine=shownGames.filter(g=>g.league===league&&g.state==="in");
+  const halftime=mine.length && mine.every(g=>/half/i.test(g.detail));
+  const hour=(evLog[league]||[]).filter(t=>now-t<3600000);
+  const due=eventDue[league];
+  const eventReady = due && now>=due && now-c.t>=90000 && hour.length<10;
+  if(due && hour.length>=10) delete eventDue[league];
+  const timed = now-c.t>=ms && !halftime;
+  if(timed || eventReady || (forceOdds && now-c.t>=10000)){
+    if(eventReady && !timed){ hour.push(now); evLog[league]=hour; store.set("evlog",evLog); }
+    delete eventDue[league];
+    try{
+      const r=await fetch(`https://api.the-odds-api.com/v4/sports/${sk}/odds?regions=us&markets=spreads,totals&oddsFormat=american&apiKey=${encodeURIComponent(S.key)}`);
+      state.credits=r.headers.get("x-requests-remaining"); state.oddsErr = r.ok ? "" : (r.status===401?"Odds key not valid":"Odds unavailable");
+      c.evs = r.ok ? await r.json() : [];
+      if(state.credits!=null) store.set("credits",state.credits);
+    }catch(e){ state.oddsErr="Odds unavailable"; }
+    c.t=now; oddsCache[league]=c; saveOdds();
+  }
+  const ev=eventDue[league] && eventDue[league]<c.t+ms;
+  return {evs:c.evs, next: halftime && !ev ? null : (ev ? Math.max(eventDue[league], c.t+90000) : c.t+ms), ev, t:c.t};
+}
+async function liveOdds(g){
+  if(g.state!=="in"){ forceOdds=false; return {odds:null,next:null}; }
+  const o=await leagueOdds(g.league,[g]); forceOdds=false;
+  return {odds:matchOdds(o.evs,g), next:o.next, ev:o.ev};
+}
+const pt = p => p==null ? "" : (+p===0 ? "PK" : (p>0?"+":"")+(+p));
+
+// ---------------------------------------------------------------- data loop
+const state={games:[],active:null,series:{pts:[],labels:[]},odds:null,oddsNext:null,mode:"auto",why:"",credits:null,oddsErr:"",busy:false};
+async function refresh(fetchBoards=true){
+  if(state.busy) return; state.busy=true;
+  try{
+    if(fetchBoards||!state.games.length){
+      const res=await Promise.allSettled(LEAGUES.map(l=>fetch(BASE+l[1]+"/scoreboard").then(r=>r.json()).then(d=>parseBoard(d,l))));
+      const gs=res.flatMap(r=>r.status==="fulfilled"?r.value:[]);
+      if(gs.length||res.some(r=>r.status==="fulfilled")) state.games=gs;
+    }
+    const now=Date.now(), pool=poolOf(state.games);
+    const r=pick(state.games,pool,now); Object.assign(state,{active:r.active,mode:r.mode,why:r.why,live:r.live});
+    detectEvents(state.games, S.split>1 ? state.shown : (r.active?[r.active.id]:[]));
+    if(S.split>1){ await loadSplit(pool,now); }
+    else if(r.active){
+      try{
+        const sum=await fetch(`${BASE}${r.active.path}/summary?event=${r.active.id}`).then(x=>x.json());
+        const wp=sum.winprobability||[];
+        if(wp.length){ r.active.prob=+wp[wp.length-1].homeWinPercentage; r.active.prev=wp.length>1?+wp[wp.length-2].homeWinPercentage:null; }
+        state.series=buildSeries(sum,r.active);
+      }catch(e){ state.series={pts:[],labels:[]}; }
+      const o=await liveOdds(r.active); state.odds=o.odds; state.oddsNext=o.next; state.oddsEv=o.ev;
+    }
+    state.err="";
+  }catch(e){ state.err="Connection issue — retrying"; }
+  state.busy=false; render();
+}
+
+// ---------------------------------------------------------------- split mode
+state.shown=[]; state.cards=[];
+function chooseShown(ranked, n, now){
+  // keep games already on screen (no shuffling), fill gaps by urgency, and only swap one out
+  // for a much more urgent game (a fresh score or a red-zone drive beating a quiet game)
+  const by=Object.fromEntries(ranked.map(g=>[g.id,g]));
+  let ids=state.shown.filter(id=>by[id]).slice(0,n);
+  for(const g of ranked) if(ids.length<n && !ids.includes(g.id)) ids.push(g.id);
+  for(const g of ranked){
+    if(ids.includes(g.id)) continue;
+    const p=prio(g,now)[0]; if(p<300) break;
+    const weak=ids.map(id=>[id,prio(by[id],now)[0]]).sort((a,b)=>a[1]-b[1])[0];
+    if(weak && weak[1]<250 && p-weak[1]>=200) ids[ids.indexOf(weak[0])]=g.id;
+  }
+  state.shown=ids;
+  return ids.map(id=>by[id]);
+}
+async function loadSplit(pool, now){
+  const ranked=pool.filter(g=>g.state==="in").sort((a,b)=>prio(b,now)[0]-prio(a,now)[0]);
+  const games=chooseShown(ranked,S.split,now);
+  const leagues=[...new Set(games.map(g=>g.league))], odds={};
+  await Promise.all(leagues.map(async l=>{ odds[l]=await leagueOdds(l,games); }));
+  forceOdds=false;
+  state.cards=await Promise.all(games.map(async g=>{
+    let series={pts:[],labels:[]};
+    try{
+      const sum=await fetch(`${BASE}${g.path}/summary?event=${g.id}`).then(x=>x.json());
+      const wp=sum.winprobability||[];
+      if(wp.length){ g.prob=+wp[wp.length-1].homeWinPercentage; g.prev=wp.length>1?+wp[wp.length-2].homeWinPercentage:null; }
+      series=buildSeries(sum,g);
+    }catch(e){}
+    const o=odds[g.league]||{evs:[],next:null};
+    return {g, series, odds:matchOdds(o.evs,g), next:o.next, ev:o.ev, why:prio(g,now)[1]};
+  }));
+}
+function logo(t){ return t.logo ? `<img src="${esc(t.logo)}" alt="">` : `<span class="badge" style="background:${esc(t.color)}">${esc(t.abbr)}</span>`; }
+function renderSplit(){
+  const grid=$("grid"), cards=state.cards||[];
+  grid.className = cards.length>2 ? "n4" : "";
+  grid.style.gridTemplateRows = `repeat(${Math.max(1,cards.length)},minmax(0,1fr))`;
+  if(!cards.length){ grid.innerHTML=""; document.body.classList.add("slate"); renderSlate(); return; }
+  document.body.classList.remove("slate");
+  if(cards.length>2 && matchMedia("(orientation:landscape)").matches) grid.style.gridTemplateRows="repeat(2,minmax(0,1fr))";
+  grid.innerHTML=cards.map((c,i)=>{
+    const g=c.g, p=g.prob, o=c.odds;
+    let line;
+    if(o&&(o.spread||o.total!=null)) line=`<span class="d live"></span><span class="led">${esc(o.spread?o.spread[0]+" "+pt(o.spread[1]):"")}</span>`+
+      `<span class="led tot">${o.total!=null?"O/U "+esc(o.total):""}</span><span class="tm${c.ev?" ev":""}" data-next="${c.next||""}"></span>`;
+    else if(g.openLine||g.openTotal!=null) line=`<span class="d"></span><span class="led">${esc(/^(EVEN|OFF)$/i.test(g.openLine)?"":g.openLine)}</span>`+
+      `<span class="led tot">${g.openTotal!=null?"O/U "+esc(g.openTotal):""}</span>`;
+    else line=`<span class="msg">${!S.key?"Tap ⚙︎ to add your odds key":"No line right now"}</span>`;
+    return `<div class="card" data-id="${esc(g.id)}">
+      <div class="ch">${logo(g.away)}<span class="ab">${esc(g.away.abbr)}</span><span class="pc">${p==null?"--":((1-p)*100).toFixed(0)+"%"}</span>
+        <span class="mid${c.why?" hot":""}">${esc(c.why||g.detail)}${c.why?" · "+esc(g.detail):""}</span>
+        <span class="pc">${p==null?"--":(p*100).toFixed(0)+"%"}</span><span class="ab">${esc(g.home.abbr)}</span>${logo(g.home)}</div>
+      <div class="cc"><canvas id="mc${i}"></canvas></div>
+      <div class="co">${line}</div>${betsFor(g).slice(0,2).map(b=>{const r=betEval(b,g,o);
+        return `<div class="cb"><span>${esc(r.label)}</span><span class="${r.cls}">${esc(r.status)}</span><span class="bp ${r.cls}">${r.pct==null?"":r.pct+"%"}</span></div>`;}).join("")}</div>`;
+  }).join("");
+  cards.forEach((c,i)=>paintChart($("mc"+i),c.g,c.series,false));
+  for(const el of grid.querySelectorAll(".card[data-id] .co")) el.onclick=e=>{
+    // tap a card's odds strip: refresh live odds now
+    e.stopPropagation(); if(!S.key){ openSheet(); return; } forceOdds=true; refresh(false);
+  };
+  for(const el of grid.querySelectorAll(".card[data-id]")) el.onclick=()=>{
+    // tap a card: full screen on that game
+    S.split=1; store.set("split",1); D.lock=el.dataset.id; D.lockUntil=Date.now()+LOCK_MS; D.cur=D.lock; D.since=Date.now(); refresh(false);
+  };
+  tickSplit();
+}
+function tickSplit(){
+  for(const t of document.querySelectorAll("#grid .tm[data-next]")){
+    const nx=+t.dataset.next; if(!nx){ t.textContent=""; continue; }
+    const left=Math.max(0,Math.round((nx-Date.now())/1000));
+    t.textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`; t.classList.toggle("soon",left<=30);
+    if(left===0&&!tickSplit.kick){ tickSplit.kick=true; refresh(false); } else if(left>0) tickSplit.kick=false;
+  }
+}
+
+// ---------------------------------------------------------------- render
+function teamHTML(t, pct, isHome){
+  const img = t.logo ? `<img src="${esc(t.logo)}" alt="">` : `<span class="badge" style="background:${esc(t.color)}">${esc(t.abbr)}</span>`;
+  return `${img}<span class="abbr">${esc(t.abbr)}</span><span class="tick" style="background:${esc(t.color==="#000000"?"#888":t.color)}"></span>`+
+    (isHome?`<span id="timer"></span>`:"")+`<span class="pct" style="${isHome?"margin-left:0":""}">${pct==null?"--":(pct*100).toFixed(1)+"%"}</span>`;
+}
+function render(){
+  const g=state.active, st=$("status"), filt=S.filter==="All"?"":S.filter+" · ";
+  const split=S.split>1;
+  document.body.classList.toggle("split",split);
+  $("splitBtn").textContent="×"+S.split; $("splitBtn").classList.toggle("on",split);
+  $("prev").disabled=$("next").disabled=$("modeBtn").disabled=split;
+  if(split){
+    $("sportBtn").textContent=S.filter==="All"?"ALL":S.filter;
+    $("modeBtn").textContent="AUTO";
+    st.textContent=state.err||`SPLIT · ${(state.cards||[]).length} of ${(state.live||[]).length} live${S.filter==="All"?"":" · "+S.filter}`;
+    st.style.color=state.err?"var(--red)":"var(--neon)";
+    renderSplit(); return;
+  }
+  $("sportBtn").textContent=S.filter==="All"?"ALL":S.filter;
+  $("modeBtn").classList.toggle("locked",state.mode==="locked");
+  $("modeBtn").textContent=state.mode==="locked"?`LOCK ${Math.max(0,Math.ceil((D.lockUntil-Date.now())/1000))}s`:"AUTO";
+  if(!g){
+    st.textContent=state.err||(filt+"No live games · upcoming"); st.style.color="var(--dim)";
+    document.body.classList.add("slate"); renderSlate(); return;
+  }
+  document.body.classList.remove("slate");
+  st.textContent = state.err || (state.mode==="locked" ? `${g.league} · LOCKED` : `${g.league} · AUTO${state.why?" · "+state.why:""}`) + ` · ${g.detail}`;
+  st.style.color = state.err?"var(--red)":state.mode==="locked"?"var(--yel)":"var(--neon)";
+  const p=g.prob;
+  $("awayRow").innerHTML=teamHTML(g.away,p==null?null:1-p,false);
+  $("homeRow").innerHTML=teamHTML(g.home,p,true);
+  let lp=g.lastPlay||"";
+  if(p!=null&&g.prev!=null){ const d=(p-g.prev)*100, who=d>=0?g.home.abbr:g.away.abbr;
+    $("last").innerHTML=`<b>▲ ${esc(who)} +${Math.abs(d).toFixed(1)}%</b> · ${esc(lp)}`; }
+  else $("last").textContent=lp;
+  setOdds(g); drawChart(); tick(); renderMove(g); renderBets(g);
+}
+function setOdds(g){
+  const o=state.odds, dot=$("dot"), sp=$("ospread"), to=$("ototal"), msg=$("omsg");
+  sp.textContent=to.textContent=msg.textContent=""; dot.className="";
+  if(!g){ msg.textContent=""; return; }
+  if(o&&(o.spread||o.total!=null)){
+    dot.className="live";
+    sp.textContent=o.spread?`${o.spread[0]} ${pt(o.spread[1])}`:"";
+    to.textContent=o.total!=null?`O/U ${o.total}`:"";
+  } else if(g.openLine||g.openTotal!=null){
+    sp.textContent=g.openLine&&!/^(EVEN|OFF)$/i.test(g.openLine)?g.openLine:"";
+    to.textContent=g.openTotal!=null?`O/U ${g.openTotal}`:"";
+  } else msg.textContent = !S.key ? "Tap ⚙︎ to add your odds key" : state.oddsErr || (g.state!=="in"?"Live odds start at kickoff":"No live line right now");
+  fitLED();
+}
+function fitLED(){
+  // shrink the LED text a step at a time only if spread + total don't fit side by side
+  const box=$("odds"), sp=$("ospread"), to=$("ototal");
+  let size=parseFloat(getComputedStyle(document.documentElement).fontSize)*2.1;
+  sp.style.fontSize=to.style.fontSize="";
+  let s=parseFloat(getComputedStyle(sp).fontSize);
+  while(s>16 && sp.scrollWidth+to.scrollWidth+60>box.clientWidth){ s-=1; sp.style.fontSize=to.style.fontSize=s+"px"; }
+}
+function tick(){
+  const t=$("timer"); if(!t) return;
+  if(!state.odds||!state.oddsNext){ t.textContent=""; return; }
+  const left=Math.max(0,Math.round((state.oddsNext-Date.now())/1000));
+  t.textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`;
+  t.classList.toggle("soon",left<=30&&!state.oddsEv); t.classList.toggle("ev",!!state.oddsEv);
+  if(left===0&&!tick.kick){ tick.kick=true; refresh(false); } else if(left>0) tick.kick=false;
+}
+// ---------- line movement vs the opener
+function homeSpread(text, g){
+  // "BUF -3.5" -> spread from the home team's side; "EVEN"/"PK" -> 0
+  const t=String(text||"").trim(); if(/^(EVEN|PK|PICK)/i.test(t)) return 0;
+  const m=t.match(/^([A-Z]{2,5})\s*([+-]?\d+(?:\.\d+)?)/); if(!m) return null;
+  const n=+m[2]; return m[1]===g.home.abbr ? n : m[1]===g.away.abbr ? -n : null;
+}
+function renderMove(g){
+  const el=$("move"), o=state.odds;
+  const oh=homeSpread(g.openLine,g), parts=[];
+  if(!o || (!o.spread && o.total==null)){ el.textContent = (g.openLine||g.openTotal!=null) ? "ESPN pregame line (no live line yet)" : ""; return; }
+  let txt=`Opened ${g.openLine||"—"}${g.openTotal!=null?" · "+g.openTotal:""}`;
+  if(o.spread && oh!=null){
+    const lh = o.spread[0]===g.home.abbr ? +o.spread[1] : -o.spread[1], d=lh-oh;
+    if(Math.abs(d)>=0.5) parts.push(`<b>▲${Math.abs(d)} ${esc(d<0?g.home.abbr:g.away.abbr)}</b>`);
+  }
+  if(o.total!=null && g.openTotal!=null){ const d=+o.total-(+g.openTotal); if(Math.abs(d)>=0.5) parts.push(`<b>total ${d>0?"+":""}${d}</b>`); }
+  el.innerHTML = esc(txt) + (parts.length ? " · moved " + parts.join(", ") : " · no move");
+}
+
+// ---------- bets + cover probability
+let bets=store.get("bets",[]).filter(b=>Date.now()-Date.parse(b.date||0)<4*864e5);
+store.set("bets",bets);
+const betsFor = g => bets.filter(b=>b.gid===g.id);
+function Phi(x){ const t=1/(1+0.2316419*Math.abs(x)), d=0.3989423*Math.exp(-x*x/2),
+  p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274)))); return x>0?1-p:p; }
+function PhiInv(p){ // Acklam's approximation
+  const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],
+    b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],
+    c=[-0.007784894002430293,-0.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],
+    d=[0.007784695709041462,0.3224671290700398,2.445134137142996,3.754408661907416];
+  const q=Math.min(Math.max(p,1e-9),1-1e-9);
+  if(q<0.02425){ const r=Math.sqrt(-2*Math.log(q)); return (((((c[0]*r+c[1])*r+c[2])*r+c[3])*r+c[4])*r+c[5])/((((d[0]*r+d[1])*r+d[2])*r+d[3])*r+1); }
+  if(q>1-0.02425){ const r=Math.sqrt(-2*Math.log(1-q)); return -(((((c[0]*r+c[1])*r+c[2])*r+c[3])*r+c[4])*r+c[5])/((((d[0]*r+d[1])*r+d[2])*r+d[3])*r+1); }
+  const r=q-0.5, s=r*r; return (((((a[0]*s+a[1])*s+a[2])*s+a[3])*s+a[4])*s+a[5])*r/(((((b[0]*s+b[1])*s+b[2])*s+b[3])*s+b[4])*s+1);
+}
+function fracLeft(g){
+  if(g.state==="post") return 0; if(g.state!=="in") return 1;
+  if(g.period>4) return 0.03;
+  const el=(g.period-1)*900+(900-g.clockSecs); return Math.min(1,Math.max(0,(3600-el)/3600));
+}
+function betEval(b, g, lo){
+  // estimate: final margin ~ Normal(mean, sd), sd shrinking with time left; mean taken from live win probability
+  const homeM=g.home.score-g.away.score, isHome=b.team===g.home.abbr, f=fracLeft(g), college=g.league==="NCAAF";
+  const sd0=(college?16:13.5)*Math.sqrt(f), sd=g.state==="in"?Math.max(sd0,0.6):sd0;
+  let meanH=homeM;
+  if(g.state==="pre"){ const oh=homeSpread(g.openLine,g); meanH = oh!=null ? -oh : 0; }
+  else if(g.state==="in" && g.prob!=null && sd>0.6 && g.prob>0.05 && g.prob<0.95){
+    // win probability adds what the score alone misses (who has the ball, field position); kept modest
+    const r=Math.min(0.75*sd,Math.max(-0.75*sd, sd*PhiInv(g.prob)-homeM)); meanH=homeM+r;
+  }
+  const final=g.state==="post", cls=(ok,push)=>push?"push":ok?"ok":"no";
+  if(b.type==="spread"){
+    const cur=(isHome?homeM:-homeM)+b.line, mean=(isHome?meanH:-meanH)+b.line;
+    const pct = final ? (cur>0?100:cur<0?0:null) : Math.round(100*Phi(mean/Math.max(sd,0.01)));
+    if(g.state==="pre") return {label:`${b.team} ${pt(b.line)}`, status:"PREGAME", cls:"", pct};
+    return {label:`${b.team} ${pt(b.line)}`, status: cur>0?(final?"COVERED":"COVERING"):cur<0?(final?"LOST":"NOT COVERING"):"PUSH", cls:cls(cur>0,cur===0), pct};
+  }
+  if(b.type==="total"){
+    const cur=g.home.score+g.away.score, over=b.side==="over";
+    let rem=(g.openTotal!=null?+g.openTotal:(college?55:44))*f;
+    if(lo&&lo.total!=null&&g.state==="in") rem=0.5*rem+0.5*Math.max(0,+lo.total-cur);
+    const sdt=(college?12:10)*Math.sqrt(f)+(g.state==="in"?0.5:0), mean=cur+rem;
+    let pOver = final ? (cur>b.line?1:cur<b.line?0:null) : Phi((mean-b.line)/Math.max(sdt,0.01));
+    const pct = pOver==null ? null : Math.round(100*(over?pOver:1-pOver));
+    if(g.state==="pre") return {label:`${over?"Over":"Under"} ${b.line}`, status:"PREGAME", cls:"", pct};
+    let status, ok, push=cur===b.line&&final;
+    if(over){ ok=cur>b.line; status= ok?(final?"WON":"HIT"):(final?"LOST":`NEEDS ${Math.floor(b.line-cur)+1}`); }
+    else { ok=cur<b.line; status= !ok?(final?"LOST":"BUSTED"):(final?"WON":`${(b.line-cur).toFixed(1).replace(/\.0$/,"")} TO SPARE`); }
+    return {label:`${over?"Over":"Under"} ${b.line}`, status, cls:cls(ok,push), pct};
+  }
+  const lead=isHome?homeM:-homeM;
+  const pct = final ? (lead>0?100:lead<0?0:null) : g.prob!=null&&g.state==="in" ? Math.round(100*(isHome?g.prob:1-g.prob)) : Math.round(100*Phi((isHome?meanH:-meanH)/Math.max(sd,0.01)));
+  if(g.state==="pre") return {label:`${b.team} ML`, status:"PREGAME", cls:"", pct};
+  return {label:`${b.team} ML`, status: lead>0?(final?"WON":"WINNING"):lead<0?(final?"LOST":"LOSING"):"TIED", cls:cls(lead>0,lead===0), pct};
+}
+function renderBets(g){
+  const el=$("bets"), mine=betsFor(g);
+  el.innerHTML = mine.map(b=>{ const r=betEval(b,g,state.odds);
+    return `<div class="bt"><span class="bl">${esc(r.label)}</span><span class="bs ${r.cls}">${esc(r.status)}</span>`+
+      `<span class="bp ${r.cls}">${r.pct==null?"":r.pct+"% to cash"}</span></div>`; }).join("")
+    + (mine.length ? "" : `<div class="bt add">+ Add a bet on this game</div>`);
+  for(const x of el.querySelectorAll(".bt")) x.onclick=()=>openBets(g.id);
+}
+function gameLabel(g){
+  const d=new Date(g.date);
+  const when = g.state==="in" ? "LIVE" : g.state==="post" ? "FINAL" : d.toLocaleDateString([], {weekday:"short"})+" "+d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+  return `${when} · ${g.away.abbr} @ ${g.home.abbr}${g.league==="NCAAF"?" (college)":""}`;
+}
+function openBets(gid){
+  const games=state.games.filter(g=>g.state!=="post"||betsFor(g).length).sort((a,b)=>(a.state==="in"?0:1)-(b.state==="in"?0:1)||a.date.localeCompare(b.date));
+  $("bGame").innerHTML=games.map(g=>`<option value="${esc(g.id)}">${esc(gameLabel(g))}</option>`).join("");
+  if(gid) $("bGame").value=gid;
+  fillPick(); listBets(); $("betSheet").classList.add("on");
+}
+function fillPick(){
+  const g=state.games.find(x=>x.id===$("bGame").value), type=$("bType").value; if(!g) return;
+  $("bPick").innerHTML = type==="total" ? `<option value="over">Over</option><option value="under">Under</option>`
+    : `<option value="${esc(g.away.abbr)}">${esc(g.away.abbr)}</option><option value="${esc(g.home.abbr)}">${esc(g.home.abbr)}</option>`;
+  $("bLineWrap").style.display = type==="ml" ? "none" : "";
+  prefillLine();
+}
+function prefillLine(){
+  // start from the current line so most bets are one tap: live line if there is one, else ESPN's pregame line
+  const g=state.games.find(x=>x.id===$("bGame").value), type=$("bType").value, pick=$("bPick").value; if(!g) return;
+  const lo = state.active&&state.active.id===g.id ? state.odds : (state.cards||[]).find(c=>c.g.id===g.id)?.odds;
+  if(type==="total"){ const t=lo&&lo.total!=null?lo.total:g.openTotal; $("bLine").value = t!=null?t:""; $("bLine").placeholder="47.5"; return; }
+  let h = lo&&lo.spread ? (lo.spread[0]===g.home.abbr?+lo.spread[1]:-lo.spread[1]) : homeSpread(g.openLine,g);
+  if(type==="spread"){ $("bLine").value = h==null ? "" : (pick===g.home.abbr ? h : -h); $("bLine").placeholder="-3.5"; }
+}
+function listBets(){
+  $("betList").innerHTML=bets.map((b,i)=>`<div class="bli"><span>${esc(b.type==="total"?(b.side==="over"?"Over ":"Under ")+b.line:b.type==="ml"?b.team+" ML":b.team+" "+pt(b.line))}</span>`+
+    `<small>${esc(b.away+" @ "+b.home)}</small><button type="button" data-i="${i}" aria-label="Remove bet">✕</button></div>`).join("");
+  for(const x of $("betList").querySelectorAll("button")) x.onclick=()=>{ bets.splice(+x.dataset.i,1); store.set("bets",bets); listBets(); render(); };
+}
+$("bGame").onchange=fillPick; $("bType").onchange=fillPick; $("bPick").onchange=prefillLine;
+$("bClose").onclick=()=>{ $("betSheet").classList.remove("on"); render(); };
+$("betForm").addEventListener("submit",e=>{ e.preventDefault();
+  const g=state.games.find(x=>x.id===$("bGame").value); if(!g) return;
+  const type=$("bType").value, pick=$("bPick").value, line=parseFloat($("bLine").value);
+  if(type!=="ml" && !isFinite(line)){ $("bLine").focus(); return; }
+  bets.push({gid:g.id, league:g.league, date:g.date, away:g.away.abbr, home:g.home.abbr, type,
+    team: type==="total"?null:pick, side: type==="total"?pick:null, line: type==="ml"?null:line});
+  store.set("bets",bets); listBets(); render();
+});
+$("openBets").onclick=()=>{ $("sheet").classList.remove("on"); openBets(state.active&&state.active.id); };
+
+// ---------- pregame slate (when nothing is live)
+function renderSlate(){
+  const now=Date.now();
+  const up=state.games.filter(g=>g.state==="pre" && (S.filter==="All"||g.league===S.filter) && Date.parse(g.date)-now<8*864e5)
+    .sort((a,b)=>a.date.localeCompare(b.date)).slice(0,30);
+  if(!up.length){ $("slate").innerHTML=`<h3>Nothing scheduled in the next week.</h3>`; return; }
+  let html="", day="";
+  for(const g of up){
+    const d=new Date(g.date), dl=d.toLocaleDateString([], {weekday:"long", month:"short", day:"numeric"});
+    if(dl!==day){ day=dl; html+=`<h3>${esc(dl)}</h3>`; }
+    const sp = g.openLine && !/^(OFF)$/i.test(g.openLine) ? g.openLine : "";
+    html+=`<div class="sg"><div class="tm2">${esc(d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}))}<small>${esc(g.tv||g.league)}</small></div>`+
+      `${logo(g.away)}<span class="ab">${esc(g.away.abbr)}</span><span class="at">@</span><span class="ab">${esc(g.home.abbr)}</span>${logo(g.home)}`+
+      `<div class="ln">${esc(sp.replace(/ /g,"!")||"—")}<small>${g.openTotal!=null?"O/U "+esc(g.openTotal):""}${g.league==="NCAAF"?" · college":""}</small></div></div>`;
+  }
+  $("slate").innerHTML=html;
+}
+
+function drawChart(){ paintChart($("chart"), state.active, state.series, true); }
+function paintChart(cv, g, series, big){
+  const r=cv.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(r.width*dpr); cv.height=Math.round(r.height*dpr);
+  const c=cv.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,r.width,r.height);
+  const W=r.width, lab=big?22:0, T=big?4:2, B=r.height-lab-(big?0:2), mid=(T+B)/2;
+  c.strokeStyle="#3A3F47"; c.lineWidth=1; c.setLineDash([1,4]);
+  for(const f of (big?[0,.25,.75,1]:[0,1])){ const y=T+(B-T)*f; c.beginPath(); c.moveTo(0,y); c.lineTo(W,y); c.stroke(); }
+  const L=(g&&series.labels)||[];
+  if(L.length){ for(let i=0;i<=L.length;i++){ const x=W*i/L.length; c.beginPath(); c.moveTo(x,T); c.lineTo(x,B); c.stroke(); } }
+  c.setLineDash([]); c.strokeStyle="#5A616B"; c.beginPath(); c.moveTo(0,mid); c.lineTo(W,mid); c.stroke();
+  c.fillStyle="#8A94A3"; c.font=(big?"600 13px":"600 10px")+" -apple-system,Segoe UI,sans-serif"; c.textAlign="center";
+  if(big) L.forEach((t,i)=>c.fillText(t,W*(i+.5)/L.length,r.height-5));
+  if(!g) return;
+  let pts=series.pts; if(!pts.length&&g.prob!=null) pts=[[0,g.prob]];
+  if(!pts.length){ c.fillText(g.sport==="hockey"||g.sport==="soccer"?`No win probability for ${g.league}`:"Win probability not live yet",W/2,mid-(big?12:4)); return; }
+  const xy=pts.map(([x,h])=>[W*Math.min(1,Math.max(0,x)), T+(B-T)*Math.min(1,Math.max(0,h))]);
+  c.fillStyle="#2B3038"; c.beginPath(); c.moveTo(xy[0][0],mid); xy.forEach(p=>c.lineTo(p[0],p[1])); c.lineTo(xy[xy.length-1][0],mid); c.closePath(); c.fill();
+  c.strokeStyle="#fff"; c.lineWidth=big?2.5:1.8; c.lineJoin="round"; c.beginPath(); xy.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])); c.stroke();
+  const [lx,ly]=xy[xy.length-1], rr=big?5.5:3.5; c.fillStyle="#0B0D10"; c.beginPath(); c.arc(lx,ly,rr+2.5,0,7); c.fill(); c.fillStyle="#fff"; c.beginPath(); c.arc(lx,ly,rr,0,7); c.fill();
+}
+
+// ---------------------------------------------------------------- controls
+$("prev").onclick=()=>cycle(-1);
+$("next").onclick=()=>cycle(1);
+$("modeBtn").onclick=()=>{ D.lock=null; D.lockUntil=0; refresh(false); };
+$("sportBtn").onclick=()=>{ const f=["All","NFL","NCAAF"]; S.filter=f[(f.indexOf(S.filter)+1)%f.length]; store.set("filter",S.filter); D.cur=null; state.shown=[]; refresh(false); };
+$("splitBtn").onclick=()=>{ S.split = S.split===1 ? 2 : S.split===2 ? 4 : 1; store.set("split",S.split); state.shown=[]; render(); refresh(false); };
+$("odds").onclick=()=>{ if(!S.key){ openSheet(); return; } forceOdds=true; $("timer")&&($("timer").textContent="--:--"); refresh(false); };
+let sx=null; const box=$("chartBox");
+box.addEventListener("touchstart",e=>{sx=e.touches[0].clientX},{passive:true});
+box.addEventListener("touchend",e=>{ if(sx==null) return; const dx=e.changedTouches[0].clientX-sx; sx=null; if(Math.abs(dx)>60) cycle(dx<0?1:-1); },{passive:true});
+function openSheet(){ const cr=state.credits??store.get("credits",null); $("sCred").textContent=cr!=null?`Credits left: ${cr}.`:""; $("sKey").value=S.key; $("sBook").value=S.book; $("sMin").value=String(S.secs); $("sheet").classList.add("on"); }
+$("gear").onclick=openSheet;
+$("sCancel").onclick=()=>$("sheet").classList.remove("on");
+$("setForm").addEventListener("submit",e=>{ e.preventDefault();
+  S.key=$("sKey").value.trim(); S.book=$("sBook").value; S.secs=+$("sMin").value;
+  store.set("key",S.key); store.set("book",S.book); store.set("secs",S.secs);
+  for(const k in oddsCache) delete oddsCache[k]; saveOdds();
+  $("sheet").classList.remove("on"); refresh(false); });
+
+// keep the screen awake while it's open
+let wake=null;
+async function stayAwake(){ try{ if("wakeLock" in navigator && !wake && document.visibilityState==="visible"){ wake=await navigator.wakeLock.request("screen"); wake.addEventListener("release",()=>wake=null); } }catch(e){} }
+document.addEventListener("click",stayAwake);
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"){ stayAwake(); refresh(); } });
+
+// Float (beta): draws a mini version into a video and pops it into picture-in-picture
+const pv=$("pipVid"), pc=document.createElement("canvas"); pc.width=480; pc.height=270;
+function drawPip(){
+  const c=pc.getContext("2d"), g=state.active; c.fillStyle="#0B0D10"; c.fillRect(0,0,480,270);
+  if(!g){ c.fillStyle="#8A94A3"; c.font="600 26px sans-serif"; c.fillText("No live games",24,140); return; }
+  const p=g.prob; c.font="800 34px sans-serif";
+  c.fillStyle="#8A94A3"; c.fillText(g.away.abbr,24,52); c.fillText(g.home.abbr,24,170);
+  c.fillStyle="#F2F4F7"; c.textAlign="right";
+  c.fillText(p==null?"--":((1-p)*100).toFixed(1)+"%",456,52); c.fillText(p==null?"--":(p*100).toFixed(1)+"%",456,170); c.textAlign="left";
+  const pts=state.series.pts; if(pts.length>1){ c.strokeStyle="#fff"; c.lineWidth=3; c.beginPath();
+    pts.forEach(([x,h],i)=>{const X=24+432*x,Y=70+80*h; i?c.lineTo(X,Y):c.moveTo(X,Y)}); c.stroke(); }
+  c.fillStyle="#050805"; c.fillRect(0,200,480,70); c.fillStyle="#39FF14"; c.font="30px LED14, monospace";
+  c.fillText(($("ospread").textContent+"   "+$("ototal").textContent).trim(),20,248);
+}
+$("pipBtn").onclick=async()=>{
+  try{
+    drawPip(); if(!pv.srcObject) pv.srcObject=pc.captureStream(2); await pv.play();
+    if(pv.requestPictureInPicture) await pv.requestPictureInPicture();
+    else if(pv.webkitSetPresentationMode) pv.webkitSetPresentationMode("picture-in-picture");
+  }catch(e){ $("last").textContent="Floating isn't supported on this phone yet."; }
+};
+
+// ---------------------------------------------------------------- go
+addEventListener("resize",()=>{ if(S.split>1) renderSplit(); else { drawChart(); fitLED(); } });
+setInterval(()=>refresh(true),POLL_MS);
+setInterval(()=>{ if(S.split>1){ tickSplit(); return; } tick(); if(state.mode==="locked"){ render(); if(Date.now()>D.lockUntil) refresh(false); } if(!document.hidden&&pv.srcObject) drawPip(); },1000);
+document.fonts?.ready.then(fitLED);
+refresh(true);
+}
+</script>
+</body>
+</html>
