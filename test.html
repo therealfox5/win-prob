@@ -839,6 +839,7 @@ addEventListener("resize",()=>{ if(S.split>1) renderSplit(); else { drawChart();
 setInterval(()=>refresh(true),POLL_MS);
 setInterval(()=>{ if(S.split>1){ tickSplit(); return; } tick(); if(state.mode==="locked"){ render(); if(Date.now()>D.lockUntil) refresh(false); } if(!document.hidden&&pv.srcObject) drawPip(); },1000);
 document.fonts?.ready.then(fitLED);
+if(location.hash==="#dbg") window.__dbg={state,renderSlate,S};
 refresh(true);
 }
 </script>
